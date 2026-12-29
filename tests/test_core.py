@@ -555,8 +555,6 @@ def test_everef_conditional_head_and_incremental_diffs(tmp_path, monkeypatch):
     test_db = tmp_path / "diffs.db"
     monkeypatch.setattr(db, "DB_PATH", test_db)
     db.init_db()
-    monkeypatch.setattr(structures, "EVEREF_STRUCTURES_PATH", tmp_path / "structs.json")
-    monkeypatch.setattr(sov, "EVEREF_SOV_PATH", tmp_path / "sov.json")
 
     state = {
         "ver": "100",
@@ -685,3 +683,69 @@ def test_contracts_incremental_diff_deletes_removed_contracts(tmp_path, monkeypa
         assert p200 == 4.8e9
         c200_items = conn.execute("SELECT COUNT(*) AS c FROM contract_items WHERE contract_id = 200").fetchone()["c"]
         assert c200_items == 2
+
+
+def test_everef_single_pass_parse_and_temp_cleanup(tmp_path, monkeypatch):
+    import io
+    import json as _json
+    import tarfile
+    from unittest.mock import MagicMock
+    from app.sources import everef
+
+    archive_path = tmp_path / "test-contracts.tar.bz2"
+    monkeypatch.setattr(everef, "EVEREF_ARCHIVE_PATH", archive_path)
+
+    # Build a synthetic .tar.bz2 archive in memory
+    tar_bytes = io.BytesIO()
+    files = {
+        "meta.json": _json.dumps({"scrape_start": "2026-12-29T10:00:00Z", "scrape_end": "2026-12-29T10:01:00Z"}).encode("utf-8"),
+        "contracts.csv": (
+            "contract_id,type,title,price,volume,date_issued,date_expired,region_id,system_id,start_location_id,station_id\n"
+            "10,item_exchange,Clean dread,4000000000,1000,2026-12-20T00:00:00Z,2026-12-30T00:00:00Z,10001,30001,60001,60001\n"
+            "20,item_exchange,Swap + abyssal,5000000000,1000,2026-12-20T00:00:00Z,2026-12-30T00:00:00Z,10001,30001,60001,60001\n"
+            "30,auction,Skip auction,1000000000,1000,2026-12-20T00:00:00Z,2026-12-30T00:00:00Z,10001,30001,60001,60001\n"
+        ).encode("utf-8"),
+        "contract_items.csv": (
+            "contract_id,type_id,quantity,is_included,is_blueprint_copy,material_efficiency,time_efficiency,runs\n"
+            "10,19720,1,true,false,,,\n"
+            "10,17887,10000,true,false,,,\n"
+            "20,19720,1,true,false,,,\n"
+            "20,44992,1,false,false,,,\n"
+            "30,19720,1,true,false,,,\n"
+        ).encode("utf-8"),
+        "contract_dynamic_items.csv": "contract_id,item_id\n20,99999\n".encode("utf-8"),
+    }
+    with tarfile.open(fileobj=tar_bytes, mode="w:bz2") as tf:
+        for name, data in files.items():
+            ti = tarfile.TarInfo(name=name)
+            ti.size = len(data)
+            tf.addfile(ti, io.BytesIO(data))
+    payload = tar_bytes.getvalue()
+
+    def fake_client(**_kw):
+        c = MagicMock()
+        c.__enter__.return_value = c
+        c.__exit__.return_value = False
+        resp = MagicMock()
+        resp.raise_for_status = MagicMock()
+        resp.headers = {"x-bz-info-src_last_modified_millis": "12345", "content-length": str(len(payload))}
+        resp.iter_bytes.return_value = [payload]
+        stream_ctx = MagicMock()
+        stream_ctx.__enter__.return_value = resp
+        stream_ctx.__exit__.return_value = False
+        c.stream.return_value = stream_ctx
+        return c
+
+    monkeypatch.setattr(everef.httpx, "Client", fake_client)
+
+    src = everef.EveRefContractSource("https://example.invalid/latest.tar.bz2")
+    snap = src.fetch_contracts({19720})
+    assert snap.total_public_contracts == 3
+    assert snap.item_exchange_contracts == 2
+    by_id = {rc.contract_id: rc for rc in snap.contracts}
+    assert set(by_id.keys()) == {10, 20}
+    assert by_id[10].has_requested_items is False and by_id[10].has_abyssal is False
+    assert len(by_id[10].items) == 2
+    assert by_id[20].has_requested_items is True and by_id[20].has_abyssal is True
+    assert not archive_path.exists()
+    assert not archive_path.with_suffix(".bz2.tmp").exists()

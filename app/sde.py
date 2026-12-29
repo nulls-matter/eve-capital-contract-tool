@@ -120,6 +120,7 @@ def _to_int(val: str | None, default: int = 0) -> int:
 
 
 def download_sde_csvs(force: bool = False) -> list[Path]:
+    SDE_DIR.mkdir(parents=True, exist_ok=True)
     paths: list[Path] = []
     with httpx.Client(timeout=120.0, follow_redirects=True, headers={"User-Agent": USER_AGENT}) as client:
         for fname in SDE_FILES:
@@ -348,8 +349,14 @@ def import_sde(force_download: bool = False) -> dict[str, Any]:
         )
 
     set_meta("sde_updated_at", now_iso)
+    for fname in SDE_FILES:
+        (SDE_DIR / fname).unlink(missing_ok=True)
+    try:
+        SDE_DIR.rmdir()
+    except OSError:
+        pass
     logger.info(
-        "SDE imported: %d regions, %d systems, %d stations, %d types, %d dread hulls",
+        "SDE imported (temp CSVs cleaned): %d regions, %d systems, %d stations, %d types, %d dread hulls",
         len(regions),
         len(systems),
         len(stations),

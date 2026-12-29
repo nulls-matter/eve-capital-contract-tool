@@ -16,8 +16,6 @@ from app.config import (
     BASE_DIR,
     CHANGELOG_PATH,
     CLOAK_TYPE_IDS,
-    DOTLAN_FAVICON_PATH,
-    DOTLAN_FAVICON_URL,
     DOTLAN_SYSTEM_BASE,
     EVE_IMAGE_ICON_URL,
     ICONS_DIR,
@@ -512,6 +510,9 @@ def run_full_refresh(force_sde: bool = False, force: bool = False) -> dict[str, 
             val_now_iso = dt.datetime.now(dt.timezone.utc).isoformat()
             val_stats = recalculate_all_valuations(snapshot_at=scrape_end or val_now_iso)
             valuations_recalculated = True
+
+        with get_conn() as conn:
+            conn.execute("PRAGMA optimize;")
 
         log_status = "partial" if warnings else "ok"
         log_error = "; ".join(warnings) if warnings else None
@@ -1299,19 +1300,6 @@ def api_contract_janice_link(contract_id: int) -> dict[str, str]:
         raise HTTPException(status_code=502, detail=f"Janice appraisal failed: {exc}")
 
 
-@app.get("/api/dotlan-favicon")
-def api_dotlan_favicon() -> Response:
-    if not DOTLAN_FAVICON_PATH.exists() or DOTLAN_FAVICON_PATH.stat().st_size == 0:
-        try:
-            with httpx.Client(timeout=15.0, follow_redirects=True, headers={"User-Agent": USER_AGENT}) as client:
-                r = client.get(DOTLAN_FAVICON_URL)
-                r.raise_for_status()
-                DOTLAN_FAVICON_PATH.write_bytes(r.content)
-        except Exception as exc:
-            raise HTTPException(status_code=502, detail=f"Could not fetch DOTLAN favicon: {exc}")
-    return FileResponse(str(DOTLAN_FAVICON_PATH), media_type="image/x-icon", headers={"Cache-Control": "public, max-age=86400"})
-
-
 @app.get("/api/eve-icon/{type_id}")
 def api_eve_icon(type_id: int) -> Response:
     if type_id <= 0:
@@ -1468,13 +1456,20 @@ def api_admin_upsert_alliance(payload: AllianceLabelPayload) -> dict[str, Any]:
     return upsert_alliance(payload.alliance_id, payload.name, payload.ticker)
 
 
+class NoCacheStaticFiles(StaticFiles):
+    async def get_response(self, path: str, scope: Any) -> Response:
+        resp = await super().get_response(path, scope)
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+
 # Static files & SPA fallback
-app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+app.mount("/static", NoCacheStaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
 @app.get("/")
 def spa_root() -> FileResponse:
-    return FileResponse(str(STATIC_DIR / "index.html"))
+    return FileResponse(str(STATIC_DIR / "index.html"), headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/{full_path:path}")
@@ -1483,5 +1478,5 @@ def spa_fallback(full_path: str) -> FileResponse:
         raise HTTPException(status_code=404, detail="Not found")
     candidate = STATIC_DIR / full_path
     if candidate.exists() and candidate.is_file():
-        return FileResponse(str(candidate))
-    return FileResponse(str(STATIC_DIR / "index.html"))
+        return FileResponse(str(candidate), headers={"Cache-Control": "no-cache"})
+    return FileResponse(str(STATIC_DIR / "index.html"), headers={"Cache-Control": "no-cache"})

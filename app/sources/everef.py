@@ -90,98 +90,94 @@ class EveRefContractSource(ContractSource):
         remote_millis: str | None = None
         content_len: int | None = None
 
-        with httpx.Client(timeout=180.0, follow_redirects=True, headers={"User-Agent": USER_AGENT}) as client:
-            with client.stream("GET", self.url) as resp:
-                resp.raise_for_status()
-                remote_millis = resp.headers.get("x-bz-info-src_last_modified_millis") or resp.headers.get("etag")
-                cl = resp.headers.get("content-length")
-                content_len = int(cl) if cl and cl.isdigit() else None
-                with open(tmp_path, "wb") as fh:
-                    for chunk in resp.iter_bytes(chunk_size=262144):
-                        fh.write(chunk)
-        tmp_path.replace(EVEREF_ARCHIVE_PATH)
-
         scrape_start: str | None = None
         scrape_end: str | None = None
         total_public = 0
         item_exchange_map: dict[int, RawContract] = {}
+        dread_contracts: dict[int, RawContract] = {}
 
-        # Pass 1: meta.json + contracts.csv (only keep item_exchange — NO auctions!)
-        with tarfile.open(EVEREF_ARCHIVE_PATH, mode="r:bz2") as tf:
-            meta_member = tf.getmember("meta.json")
-            mf = tf.extractfile(meta_member)
-            if mf:
-                meta = json.loads(mf.read().decode("utf-8"))
-                scrape_start = meta.get("scrape_start")
-                scrape_end = meta.get("scrape_end")
+        try:
+            with httpx.Client(timeout=180.0, follow_redirects=True, headers={"User-Agent": USER_AGENT}) as client:
+                with client.stream("GET", self.url) as resp:
+                    resp.raise_for_status()
+                    remote_millis = resp.headers.get("x-bz-info-src_last_modified_millis") or resp.headers.get("etag")
+                    cl = resp.headers.get("content-length")
+                    content_len = int(cl) if cl and cl.isdigit() else None
+                    with open(tmp_path, "wb") as fh:
+                        for chunk in resp.iter_bytes(chunk_size=262144):
+                            fh.write(chunk)
+            tmp_path.replace(EVEREF_ARCHIVE_PATH)
 
-            contracts_member = tf.getmember("contracts.csv")
-            cf = tf.extractfile(contracts_member)
-            if cf:
-                text_stream = io.TextIOWrapper(cf, encoding="utf-8", newline="")
-                for row in csv.DictReader(text_stream):
-                    total_public += 1
-                    ctype = (row.get("type") or "").strip()
-                    if ctype != "item_exchange":
-                        continue
-                    cid = _to_int(row.get("contract_id"))
-                    if cid is None:
-                        continue
-                    item_exchange_map[cid] = RawContract(
-                        contract_id=cid,
-                        type=ctype,
-                        title=(row.get("title") or "").strip(),
-                        price=_to_float(row.get("price")),
-                        volume=_to_float(row.get("volume")),
-                        date_issued=(row.get("date_issued") or "").strip(),
-                        date_expired=(row.get("date_expired") or "").strip(),
-                        region_id=_to_int(row.get("region_id")),
-                        system_id=_to_int(row.get("system_id")),
-                        start_location_id=_to_int(row.get("start_location_id")),
-                        station_id=_to_int(row.get("station_id")),
-                    )
-
-            # Pass 2: find which item_exchange contracts contain at least 1 included dread hull
-            dread_cids: set[int] = set()
-            items_member = tf.getmember("contract_items.csv")
-            itf = tf.extractfile(items_member)
-            if itf:
-                text_stream = io.TextIOWrapper(itf, encoding="utf-8", newline="")
-                for row in csv.DictReader(text_stream):
-                    cid = _to_int(row.get("contract_id"))
-                    if cid is None or cid not in item_exchange_map:
-                        continue
-                    is_inc = (row.get("is_included") or "").strip().lower() == "true"
-                    if not is_inc:
-                        continue
-                    tid = _to_int(row.get("type_id"))
-                    if tid is not None and tid in dread_type_ids:
-                        dread_cids.add(cid)
-
-        logger.info(
-            "EVE Ref scan: %d total contracts, %d item_exchange, %d with dread hulls",
-            total_public,
-            len(item_exchange_map),
-            len(dread_cids),
-        )
-
-        # Pass 3: collect ALL items (included + requested) and dynamic/abyssal flags for dread contracts only
-        dread_contracts: dict[int, RawContract] = {cid: item_exchange_map[cid] for cid in dread_cids}
-        if dread_cids:
+            # Single-pass bzip2 decompression (meta.json -> contracts.csv -> contract_items.csv -> dynamic_items)
             with tarfile.open(EVEREF_ARCHIVE_PATH, mode="r:bz2") as tf:
+                meta_member = tf.getmember("meta.json")
+                mf = tf.extractfile(meta_member)
+                if mf:
+                    meta = json.loads(mf.read().decode("utf-8"))
+                    scrape_start = meta.get("scrape_start")
+                    scrape_end = meta.get("scrape_end")
+
+                contracts_member = tf.getmember("contracts.csv")
+                cf = tf.extractfile(contracts_member)
+                if cf:
+                    text_stream = io.TextIOWrapper(cf, encoding="utf-8", newline="")
+                    for row in csv.DictReader(text_stream):
+                        total_public += 1
+                        ctype = (row.get("type") or "").strip()
+                        if ctype != "item_exchange":
+                            continue
+                        cid = _to_int(row.get("contract_id"))
+                        if cid is None:
+                            continue
+                        item_exchange_map[cid] = RawContract(
+                            contract_id=cid,
+                            type=ctype,
+                            title=(row.get("title") or "").strip(),
+                            price=_to_float(row.get("price")),
+                            volume=_to_float(row.get("volume")),
+                            date_issued=(row.get("date_issued") or "").strip(),
+                            date_expired=(row.get("date_expired") or "").strip(),
+                            region_id=_to_int(row.get("region_id")),
+                            system_id=_to_int(row.get("system_id")),
+                            start_location_id=_to_int(row.get("start_location_id")),
+                            station_id=_to_int(row.get("station_id")),
+                        )
+
+                # Collect compact tuples for item_exchange contracts in one scan while tracking dread contracts
+                raw_items_by_cid: dict[int, list[tuple[int, int, bool, bool, int | None, int | None, int | None]]] = {}
+                dread_cids: set[int] = set()
                 items_member = tf.getmember("contract_items.csv")
                 itf = tf.extractfile(items_member)
                 if itf:
                     text_stream = io.TextIOWrapper(itf, encoding="utf-8", newline="")
                     for row in csv.DictReader(text_stream):
                         cid = _to_int(row.get("contract_id"))
-                        if cid is None or cid not in dread_contracts:
+                        if cid is None or cid not in item_exchange_map:
                             continue
                         is_inc = (row.get("is_included") or "").strip().lower() == "true"
                         is_bpc = (row.get("is_blueprint_copy") or "").strip().lower() == "true"
                         tid = _to_int(row.get("type_id")) or 0
                         qty = _to_int(row.get("quantity")) or 1
-                        rc = dread_contracts[cid]
+                        if is_inc and tid in dread_type_ids:
+                            dread_cids.add(cid)
+                        lst = raw_items_by_cid.get(cid)
+                        tup = (
+                            tid,
+                            qty,
+                            is_inc,
+                            is_bpc,
+                            _to_int(row.get("material_efficiency")),
+                            _to_int(row.get("time_efficiency")),
+                            _to_int(row.get("runs")),
+                        )
+                        if lst is None:
+                            raw_items_by_cid[cid] = [tup]
+                        else:
+                            lst.append(tup)
+
+                for cid in dread_cids:
+                    rc = item_exchange_map[cid]
+                    for tid, qty, is_inc, is_bpc, me, te, runs in raw_items_by_cid.get(cid, ()):
                         if not is_inc:
                             rc.has_requested_items = True
                         rc.items.append(
@@ -190,23 +186,36 @@ class EveRefContractSource(ContractSource):
                                 quantity=qty,
                                 is_included=is_inc,
                                 is_blueprint_copy=is_bpc,
-                                material_efficiency=_to_int(row.get("material_efficiency")),
-                                time_efficiency=_to_int(row.get("time_efficiency")),
-                                runs=_to_int(row.get("runs")),
+                                material_efficiency=me,
+                                time_efficiency=te,
+                                runs=runs,
                             )
                         )
+                    dread_contracts[cid] = rc
+                raw_items_by_cid.clear()
 
-                try:
-                    dyn_member = tf.getmember("contract_dynamic_items.csv")
-                    df = tf.extractfile(dyn_member)
-                    if df:
-                        text_stream = io.TextIOWrapper(df, encoding="utf-8", newline="")
-                        for row in csv.DictReader(text_stream):
-                            cid = _to_int(row.get("contract_id"))
-                            if cid is not None and cid in dread_contracts:
-                                dread_contracts[cid].has_abyssal = True
-                except KeyError:
-                    pass
+                if dread_contracts:
+                    try:
+                        dyn_member = tf.getmember("contract_dynamic_items.csv")
+                        df = tf.extractfile(dyn_member)
+                        if df:
+                            text_stream = io.TextIOWrapper(df, encoding="utf-8", newline="")
+                            for row in csv.DictReader(text_stream):
+                                cid = _to_int(row.get("contract_id"))
+                                if cid is not None and cid in dread_contracts:
+                                    dread_contracts[cid].has_abyssal = True
+                    except KeyError:
+                        pass
+        finally:
+            tmp_path.unlink(missing_ok=True)
+            EVEREF_ARCHIVE_PATH.unlink(missing_ok=True)
+
+        logger.info(
+            "EVE Ref single-pass scan: %d total contracts, %d item_exchange, %d with capital hulls",
+            total_public,
+            len(item_exchange_map),
+            len(dread_contracts),
+        )
 
         return SnapshotResult(
             source_name=self.name,

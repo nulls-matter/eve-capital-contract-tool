@@ -13,13 +13,9 @@ DATA_DIR: Path = Path(os.getenv("DATA_DIR", str(BASE_DIR / "data")))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 SDE_DIR: Path = DATA_DIR / "sde"
-SDE_DIR.mkdir(parents=True, exist_ok=True)
 
 DB_PATH: Path = DATA_DIR / "app.db"
 EVEREF_ARCHIVE_PATH: Path = DATA_DIR / "public-contracts-latest.v2.tar.bz2"
-EVEREF_STRUCTURES_PATH: Path = DATA_DIR / "structures-latest.v2.json"
-EVEREF_SOV_PATH: Path = DATA_DIR / "sovereignty-map-latest.json"
-DOTLAN_FAVICON_PATH: Path = DATA_DIR / "dotlan-favicon.ico"
 JANICE_FAVICON_PATH: Path = DATA_DIR / "janice-favicon.png"
 CHANGELOG_PATH: Path = BASE_DIR / "CHANGELOG.md"
 ICONS_DIR: Path = DATA_DIR / "icons"
@@ -36,7 +32,6 @@ JANICE_APPRAISAL_BASE = "https://janice.e-351.com/a"
 JANICE_FAVICON_URL = "https://janice.e-351.com/favicon-32x32.png"
 DOTLAN_JUMP_BASE = "https://evemaps.dotlan.net/jump"
 DOTLAN_SYSTEM_BASE = "https://evemaps.dotlan.net/system"
-DOTLAN_FAVICON_URL = "https://evemaps.dotlan.net/favicon.ico"
 EVE_IMAGE_ICON_URL = "https://images.evetech.net/types/{type_id}/icon?size=32"
 
 # EVE Online exact constants

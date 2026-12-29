@@ -414,6 +414,9 @@ def insert_refresh_log(
                 scrape_end,
             ),
         )
+        conn.execute(
+            "DELETE FROM refresh_logs WHERE id NOT IN (SELECT id FROM refresh_logs ORDER BY id DESC LIMIT 500)"
+        )
         return int(cur.lastrowid or 0)
 
 

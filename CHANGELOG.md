@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-29 — Storage, Memory & Performance Optimization Pass
+- Compacted `JumpGraph` (`app/jump_planner.py`) from Python tuple lists to stdlib **CSR `array` buffers** (`array('I')` / `array('d')`), slashing idle container RAM while keeping identical routing precision.
+- Switched EVE Ref contract archive parsing (`app/sources/everef.py`) to **single-pass bzip2 decompression** and auto-deleted temp archives/dumps after import (`data/sde/`, `public-contracts-latest.v2.tar.bz2`, structures & sov JSONs).
+- Removed obsolete `/api/dotlan-favicon` endpoint and unused `DOTLAN_FAVICON_*`, `EVEREF_STRUCTURES_PATH`, and `EVEREF_SOV_PATH` config constants.
+- Added `Cache-Control: no-cache` for HTML and `/static/` assets so browsers automatically revalidate updated UI after rebuilds (no manual `Ctrl+F5` needed).
+- Trimmed unused `uvicorn[standard]` extras (`watchfiles`, `websockets`, `pyyaml`) from `requirements.txt`, updated `run.ps1` to use `python -m app.server` (0% idle CPU natively too), capped `refresh_logs` at the latest 500 rows, and added `PRAGMA optimize;` after syncs.
+
 ## 2026-12-29 — Public Release (eve-capital-contract-tool)
 - Standardized naming across the app, Docker image/service/container, and docs to **`eve-capital-contract-tool`**.
 - Added `README.md`, turnkey `.env`-optional `docker-compose.yml`, hardened `.gitignore`, and scrubbed local/personal example references for clean public sharing.

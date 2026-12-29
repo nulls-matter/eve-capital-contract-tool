@@ -7,7 +7,7 @@ from typing import Any
 
 import httpx
 
-from app.config import EVEREF_STRUCTURES_PATH, EVEREF_STRUCTURES_URL, USER_AGENT
+from app.config import EVEREF_STRUCTURES_URL, USER_AGENT
 from app.db import get_conn, get_meta, set_meta
 
 logger = logging.getLogger(__name__)
@@ -49,7 +49,6 @@ def fetch_and_save_structures(force: bool = False) -> tuple[dict[int, tuple[int 
             remote_ver = _remote_version_from_headers(resp.headers) or remote_ver
             raw = resp.content
 
-        EVEREF_STRUCTURES_PATH.write_bytes(raw)
         data = json.loads(raw)
 
         new_map: dict[int, tuple[int | None, int | None, str | None, int]] = {}
