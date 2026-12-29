@@ -1,0 +1,14 @@
+services:
+  eve-capital-contract-tool:
+    image: eve-capital-contract-tool:latest
+    build: .
+    container_name: eve-capital-contract-tool
+    ports:
+      - "${PORT:-8000}:8000"
+    environment:
+      - DATA_DIR=/app/data
+      - JANICE_API_KEY=${JANICE_API_KEY:-}
+      - JANICE_CACHE_TTL_DAYS=${JANICE_CACHE_TTL_DAYS:-3}
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped

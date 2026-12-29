@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>EVE Capital Contract Tool</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span>EVE Capital Contract Tool</span>
+      </div>
+      <nav class="nav-tabs">
+        <a href="#/contracts" id="nav-contracts" class="nav-tab active">Contracts</a>
+        <a href="#/hulls" id="nav-hulls" class="nav-tab">Hull Prices</a>
+        <a href="#/avoid" id="nav-avoid" class="nav-tab">Ignore <span id="nav-avoid-count" class="nav-badge hidden">0</span></a>
+        <a href="#/admin" id="nav-admin" class="nav-tab">Admin</a>
+      </nav>
+    </div>
+    <div class="topbar-right">
+      <div id="status-pills" class="status-pills">
+        <span class="pill pill-muted" id="pill-snapshot">No snapshot</span>
+        <span class="pill pill-muted" id="pill-incursions">Incursions: —</span>
+        <span class="pill pill-update hidden" id="pill-update" title="A newer EVE Ref public contracts snapshot is available">Update available</span>
+      </div>
+      <button id="btn-refresh" class="btn btn-primary" type="button" title="Sync fresh EVE Ref data, sov, incursions & Janice prices">
+        <span class="btn-spinner hidden" id="refresh-spinner"></span>
+        <svg id="sync-icon" class="btn-svg-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+        <span id="refresh-label">Sync</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="banner-error" class="banner banner-error hidden"></div>
+    <div id="banner-info" class="banner banner-info hidden"></div>
+
+    <!-- Contracts View -->
+    <section id="view-contracts" class="view">
+      <div class="controls-card">
+        <div class="controls-row">
+          <div class="control-group control-target">
+            <div class="label-row">
+              <label for="target-input">Target System</label>
+              <span id="target-selected-meta" class="control-hint-inline"></span>
+            </div>
+            <div class="autocomplete-wrap">
+              <input id="target-input" type="text" placeholder="Search lowsec/nullsec system (e.g. Amamake)" autocomplete="off" />
+              <div id="target-dropdown" class="autocomplete-dropdown hidden"></div>
+            </div>
+          </div>
+
+          <div class="skills-row">
+            <div class="control-group skill-box">
+              <label for="sel-jdc" title="Jump Drive Calibration">JDC</label>
+              <select id="sel-jdc" title="Jump Drive Calibration">
+                <option value="1">1</option><option value="2">2</option>
+                <option value="3">3</option><option value="4">4</option><option value="5">5</option>
+              </select>
+            </div>
+            <div class="control-group skill-box">
+              <label for="sel-jfc" title="Jump Fuel Conservation">JFC</label>
+              <select id="sel-jfc" title="Jump Fuel Conservation">
+                <option value="1">1</option><option value="2">2</option>
+                <option value="3">3</option><option value="4">4</option><option value="5">5</option>
+              </select>
+            </div>
+            <div class="control-group skill-box">
+              <label for="sel-jf" title="Jump Freighter (DOTLAN URL)">JF</label>
+              <select id="sel-jf" title="Jump Freighter (DOTLAN URL)">
+                <option value="1">1</option><option value="2">2</option>
+                <option value="3">3</option><option value="4">4</option><option value="5">5</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="control-group control-num">
+            <label for="input-max-jumps">Max Cynos</label>
+            <div class="input-clear-wrap">
+              <input id="input-max-jumps" type="number" min="0" max="50" placeholder="Any" />
+              <button id="btn-clear-max-jumps" type="button" class="input-clear-btn hidden" title="Clear Max Cynos" aria-label="Clear Max Cynos">✕</button>
+            </div>
+          </div>
+
+          <div class="control-group control-num">
+            <label for="input-max-price">Max Price (B)</label>
+            <input id="input-max-price" type="number" min="0" step="0.5" placeholder="Any" />
+          </div>
+
+          <div class="control-group control-search">
+            <label for="input-search">Search</label>
+            <input id="input-search" type="text" placeholder="System, region, station, title..." />
+          </div>
+        </div>
+
+        <div class="controls-row controls-toggles">
+          <label class="toggle"><input id="chk-prefer-stations" type="checkbox" /> <span>Prefer Station Systems</span></label>
+          <label class="toggle"><input id="chk-avoid-incursions" type="checkbox" /> <span>Avoid Incursions</span></label>
+          <label class="toggle"><input id="chk-npc-only" type="checkbox" /> <span>NPC Stations Only</span></label>
+          <div class="dread-filter-summary">
+            <button id="btn-toggle-dreads" class="btn btn-ghost" type="button">Filter Ships (<span id="dread-filter-count">All</span>)</button>
+          </div>
+        </div>
+
+        <div id="dread-filter-panel" class="dread-filter-panel hidden">
+          <div class="dread-cat-bar">
+            <button type="button" class="btn-icon-clear" id="btn-clear-dreads" data-cat="CLEAR" title="Clear ship filters" aria-label="Clear ship filters">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            </button>
+            <button type="button" class="chip-btn" data-cat="ALL">All</button>
+            <span class="cat-divider"></span>
+            <button type="button" class="chip-btn" data-class="Dread">Dread</button>
+            <button type="button" class="chip-btn" data-class="Carrier">Carrier</button>
+            <button type="button" class="chip-btn" data-class="FAX">FAX</button>
+            <button type="button" class="chip-btn" data-class="JF">JF</button>
+            <span class="cat-divider"></span>
+            <button type="button" class="chip-btn" data-cat="T1">T1</button>
+            <button type="button" class="chip-btn" data-cat="Navy">Navy</button>
+            <button type="button" class="chip-btn" data-cat="Lancer">Lancer</button>
+            <button type="button" class="chip-btn" data-cat="Pirate">Pirate</button>
+            <span class="cat-divider"></span>
+            <button type="button" class="chip-btn" data-faction="Amarr">Amarr</button>
+            <button type="button" class="chip-btn" data-faction="Caldari">Caldari</button>
+            <button type="button" class="chip-btn" data-faction="Gallente">Gallente</button>
+            <button type="button" class="chip-btn" data-faction="Minmatar">Minmatar</button>
+            <button type="button" class="chip-btn" data-faction="Triglavian">Triglavian</button>
+          </div>
+          <div id="dread-chips" class="dread-chips-grouped"></div>
+        </div>
+      </div>
+
+      <div class="table-meta-bar">
+        <span id="contracts-count">0 contracts</span>
+        <span class="muted">Values in Jita immediate sell (Janice). Negative delta (green) = below market.</span>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table" id="contracts-table">
+          <thead>
+            <tr>
+              <th data-sort="dread_name">Ship</th>
+              <th data-sort="system_name">Origin (Sec)</th>
+              <th data-sort="station_name">Station</th>
+              <th data-sort="jumps" class="center">Jumps</th>
+              <th data-sort="fuel_units" class="center">Fuel</th>
+              <th data-sort="price" class="num">Contract</th>
+            </tr>
+          </thead>
+          <tbody id="contracts-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Hull Prices Overview View -->
+    <section id="view-hulls" class="view hidden">
+      <div class="section-header">
+        <div>
+          <h1>Calculated Capital Hull Prices</h1>
+          <p class="muted">Global average implied hull prices from clean public contracts (<code>Contract Price − Extras</code>), filtering outliers outside 0.25×–3.0× median. Trend arrows mark moves &gt; ±5% vs. the 30-day rolling average.</p>
+        </div>
+      </div>
+      <div class="controls-card hull-filter-card">
+        <div class="dread-cat-bar hull-filter-bar">
+          <button type="button" class="btn-icon-clear" id="btn-clear-hulls" data-hclear="1" title="Clear hull filters" aria-label="Clear hull filters">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          </button>
+          <button type="button" class="chip-btn active" data-hall="1">All</button>
+          <span class="cat-divider"></span>
+          <button type="button" class="chip-btn" data-hclass="Dread">Dread</button>
+          <button type="button" class="chip-btn" data-hclass="Carrier">Carrier</button>
+          <button type="button" class="chip-btn" data-hclass="FAX">FAX</button>
+          <button type="button" class="chip-btn" data-hclass="JF">JF</button>
+          <span class="cat-divider"></span>
+          <button type="button" class="chip-btn" data-hcat="T1">T1</button>
+          <button type="button" class="chip-btn" data-hcat="Navy">Navy</button>
+          <button type="button" class="chip-btn" data-hcat="Lancer">Lancer</button>
+          <button type="button" class="chip-btn" data-hcat="Pirate">Pirate</button>
+          <span class="cat-divider"></span>
+          <button type="button" class="chip-btn" data-hfaction="Amarr">Amarr</button>
+          <button type="button" class="chip-btn" data-hfaction="Caldari">Caldari</button>
+          <button type="button" class="chip-btn" data-hfaction="Gallente">Gallente</button>
+          <button type="button" class="chip-btn" data-hfaction="Minmatar">Minmatar</button>
+          <button type="button" class="chip-btn" data-hfaction="Triglavian">Triglavian</button>
+          <input id="input-hull-search" type="text" placeholder="Search hull..." style="margin-left:auto; min-width:170px;" />
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table" id="hulls-table">
+          <thead>
+            <tr>
+              <th data-hsort="name">Capital Hull</th>
+              <th data-hsort="base_range_ly" class="num" id="th-hull-range">Range (JDC 5)</th>
+              <th data-hsort="sample_count" class="num">Samples</th>
+              <th data-hsort="outlier_count" class="num">Outliers</th>
+              <th data-hsort="min_hull_price" class="num">MIN</th>
+              <th data-hsort="median_hull_price" class="num">MEDIAN</th>
+              <th data-hsort="max_hull_price" class="num">MAX</th>
+              <th data-hsort="avg_hull_price" class="num">Average</th>
+            </tr>
+          </thead>
+          <tbody id="hulls-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Per-Dread Hull Detail View -->
+    <section id="view-hull-detail" class="view hidden">
+      <div class="detail-nav">
+        <a href="#/hulls" class="btn btn-ghost">← All Hull Prices</a>
+        <button id="btn-filter-hull-contracts" class="btn btn-ghost" type="button">View Contracts for this Hull →</button>
+      </div>
+      <div id="hull-detail-header" class="hull-detail-header"></div>
+      <div id="hull-history-chart" class="chart-card hidden"></div>
+      <div class="table-wrap">
+        <table class="data-table" id="hull-samples-table">
+          <thead>
+            <tr>
+              <th>Contract ID</th>
+              <th>System (Sec)</th>
+              <th>Station</th>
+              <th class="num">Contract Price</th>
+              <th class="num">Janice Extras</th>
+              <th class="num">Implied Hull</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="hull-samples-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+    <!-- Ignore & Warn Systems View -->
+    <section id="view-avoid" class="view hidden">
+      <div class="section-header">
+        <div>
+          <h1>Ignore &amp; Warn Systems</h1>
+          <p class="muted"><strong>Ignore</strong> excludes systems as cyno midpoints during routing. <strong>Warn</strong> keeps routing through them but highlights them across Contracts, Jump Routes, Target autocomplete, and Hull Detail pages.</p>
+        </div>
+      </div>
+      <div class="controls-card">
+        <div class="controls-row">
+          <div class="control-group control-target">
+            <label for="avoid-input">System</label>
+            <div class="autocomplete-wrap">
+              <input id="avoid-input" type="text" placeholder="Search lowsec/nullsec system..." autocomplete="off" />
+              <div id="avoid-dropdown" class="autocomplete-dropdown hidden"></div>
+            </div>
+          </div>
+          <div class="control-group" style="width:155px">
+            <label for="avoid-mode">Mode</label>
+            <select id="avoid-mode">
+              <option value="ignore">Ignore (Avoid)</option>
+              <option value="warn">Warn (Highlight)</option>
+            </select>
+          </div>
+          <div class="control-group control-search">
+            <label for="avoid-note">Note (optional)</label>
+            <input id="avoid-note" type="text" placeholder="e.g. Heavy camp, hostile staging..." />
+          </div>
+          <button id="btn-add-avoid" class="btn btn-primary" type="button">Add System</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table" id="avoid-table">
+          <thead>
+            <tr>
+              <th>System (Sec)</th>
+              <th class="center">Mode</th>
+              <th>Region</th>
+              <th>Sov Owner</th>
+              <th>Note</th>
+              <th>Added</th>
+              <th class="center">Action</th>
+            </tr>
+          </thead>
+          <tbody id="avoid-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Admin View -->
+    <section id="view-admin" class="view hidden">
+      <div class="section-header">
+        <div>
+          <h1>Admin</h1>
+          <p class="muted">Data sync controls, offline sov alliance cache (zero ESI calls), refresh &amp; error logs, and application changelog.</p>
+        </div>
+      </div>
+
+      <div class="admin-card">
+        <div class="admin-card-head">
+          <h2>System &amp; Data Controls</h2>
+          <div class="admin-actions">
+            <button id="btn-admin-sync" class="btn btn-primary btn-sm" type="button">Sync Data</button>
+            <button id="btn-admin-force-sync" class="btn btn-sm" type="button" title="Force full refresh: bypasses unchanged-feed checks and 3-day Janice price cache">Force Sync</button>
+            <button id="btn-admin-check" class="btn btn-sm" type="button">Check Update</button>
+            <button id="btn-admin-sov" class="btn btn-sm" type="button">Sync Sov Dump</button>
+            <button id="btn-admin-sde" class="btn btn-sm" type="button">Update SDE</button>
+          </div>
+        </div>
+        <div id="admin-stats-grid" class="stat-grid"></div>
+        <div class="admin-offline-note">
+          <span class="badge badge-npc">Offline Mode</span>
+          <span class="muted">ESI pulls are disabled — contracts, structures, incursions, and sov map come strictly from EVE Ref dumps. Label any alliance ID below to display <code>Name &lt;tag&gt;</code> offline:</span>
+          <div class="offline-ally-form">
+            <input id="input-ally-id" type="number" placeholder="Alliance ID" style="width:130px" />
+            <input id="input-ally-name" type="text" placeholder="Alliance Name" style="width:190px" />
+            <input id="input-ally-ticker" type="text" placeholder="Tag" style="width:80px" />
+            <button id="btn-save-ally" class="btn btn-sm" type="button">Save Label</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="admin-card">
+        <div class="admin-card-head">
+          <h2>Refresh &amp; Error Log</h2>
+          <button id="btn-admin-reload-logs" class="btn btn-ghost btn-sm" type="button">Reload Logs</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table" id="admin-logs-table">
+            <thead>
+              <tr>
+                <th>Time (UTC)</th>
+                <th>Type</th>
+                <th>Status</th>
+                <th class="center">Code</th>
+                <th>Stage</th>
+                <th class="num">Duration</th>
+                <th>Details / Error</th>
+              </tr>
+            </thead>
+            <tbody id="admin-logs-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="admin-card">
+        <div class="admin-card-head">
+          <h2>Change Log</h2>
+        </div>
+        <div id="admin-changelog"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>
