@@ -10,7 +10,7 @@ import httpx
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.config import (
     BASE_DIR,
@@ -19,6 +19,7 @@ from app.config import (
     DOTLAN_SYSTEM_BASE,
     EVE_IMAGE_ICON_URL,
     ICONS_DIR,
+    ISOTOPE_TYPE_IDS,
     JANICE_API_KEY,
     JANICE_FAVICON_PATH,
     JANICE_FAVICON_URL,
@@ -65,6 +66,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 logger = logging.getLogger(__name__)
 
 STATIC_DIR = BASE_DIR / "static"
+STATIC_DIR_RESOLVED = STATIC_DIR.resolve()
 contract_source = EveRefContractSource()
 
 _refresh_lock = threading.Lock()
@@ -760,14 +762,14 @@ class SettingsUpdate(BaseModel):
     avoid_incursions: bool | None = None
     npc_only: bool | None = None
     hide_requested_items: bool | None = None
-    selected_dreads: list[int] | None = None
-    ship_filter_classes: list[str] | None = None
-    ship_filter_categories: list[str] | None = None
-    ship_filter_factions: list[str] | None = None
-    collapsed_hull_groups: list[str] | None = None
+    selected_dreads: list[int] | None = Field(default=None, max_length=100)
+    ship_filter_classes: list[str] | None = Field(default=None, max_length=20)
+    ship_filter_categories: list[str] | None = Field(default=None, max_length=20)
+    ship_filter_factions: list[str] | None = Field(default=None, max_length=20)
+    collapsed_hull_groups: list[str] | None = Field(default=None, max_length=20)
     max_jumps: int | None = None
     max_price_b: float | None = None
-    search: str | None = None
+    search: str | None = Field(default=None, max_length=200)
 
 
 @app.put("/api/settings")
@@ -1302,8 +1304,8 @@ def api_contract_janice_link(contract_id: int) -> dict[str, str]:
 
 @app.get("/api/eve-icon/{type_id}")
 def api_eve_icon(type_id: int) -> Response:
-    if type_id <= 0:
-        raise HTTPException(status_code=400, detail="Invalid type_id")
+    if type_id not in ISOTOPE_TYPE_IDS:
+        raise HTTPException(status_code=404, detail="Icon type not supported")
     icon_path = ICONS_DIR / f"{type_id}.png"
     if not icon_path.exists() or icon_path.stat().st_size == 0:
         try:
@@ -1333,8 +1335,8 @@ def api_janice_favicon() -> Response:
 # ---------------- Ignore & Warn Systems ----------------
 class IgnoreSystemPayload(BaseModel):
     system_id: int
-    note: str = ""
-    mode: str = "ignore"
+    note: str = Field(default="", max_length=300)
+    mode: str = Field(default="ignore", max_length=16)
 
 
 @app.get("/api/ignored-systems")
@@ -1444,9 +1446,9 @@ def api_admin_sov_refresh(force: bool = Query(False)) -> dict[str, Any]:
 
 
 class AllianceLabelPayload(BaseModel):
-    alliance_id: int
-    name: str
-    ticker: str = ""
+    alliance_id: int = Field(gt=0)
+    name: str = Field(min_length=1, max_length=120)
+    ticker: str = Field(default="", max_length=16)
 
 
 @app.post("/api/admin/alliances")
@@ -1476,7 +1478,9 @@ def spa_root() -> FileResponse:
 def spa_fallback(full_path: str) -> FileResponse:
     if full_path.startswith("api/"):
         raise HTTPException(status_code=404, detail="Not found")
-    candidate = STATIC_DIR / full_path
+    candidate = (STATIC_DIR / full_path).resolve()
+    if not candidate.is_relative_to(STATIC_DIR_RESOLVED):
+        raise HTTPException(status_code=404, detail="Not found")
     if candidate.exists() and candidate.is_file():
         return FileResponse(str(candidate), headers={"Cache-Control": "no-cache"})
     return FileResponse(str(STATIC_DIR / "index.html"), headers={"Cache-Control": "no-cache"})

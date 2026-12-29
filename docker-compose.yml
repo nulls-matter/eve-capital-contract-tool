@@ -4,11 +4,15 @@ services:
     build: .
     container_name: eve-capital-contract-tool
     ports:
-      - "${PORT:-8000}:8000"
+      - "${BIND_HOST:-127.0.0.1}:${PORT:-8000}:8000"
     environment:
       - DATA_DIR=/app/data
       - JANICE_API_KEY=${JANICE_API_KEY:-}
       - JANICE_CACHE_TTL_DAYS=${JANICE_CACHE_TTL_DAYS:-3}
     volumes:
       - ./data:/app/data
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped

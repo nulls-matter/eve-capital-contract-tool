@@ -58,6 +58,7 @@ Use **Admin → Force Sync** in the web UI whenever you want to bypass unchanged
 | --- | --- | --- |
 | `JANICE_API_KEY` | *(empty)* | API key for Janice Jita immediate sell pricing and appraisal links. |
 | `PORT` | `8000` | Host port mapped to container port `8000`. |
+| `BIND_HOST` | `127.0.0.1` | Host interface to bind (`127.0.0.1` = localhost only; set `0.0.0.0` for LAN/reverse proxy). |
 | `JANICE_CACHE_TTL_DAYS` | `3` | Days to cache item prices before re-querying Janice. |
 | `SQLITE_JOURNAL_MODE` | `WAL` | SQLite journal mode (automatically falls back to `DELETE` if unsupported by a volume mount). |
 

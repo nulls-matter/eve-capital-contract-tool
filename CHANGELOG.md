@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-29 — Security Hardening Pass
+- Fixed potential path traversal in `spa_fallback()` (`app/main.py`) by resolving paths and enforcing `is_relative_to(STATIC_DIR_RESOLVED)`.
+- Restricted `/api/eve-icon/{type_id}` strictly to `ISOTOPE_TYPE_IDS` to prevent arbitrary disk-fill writes into `data/icons/`.
+- Added Pydantic length and list-size bounds on `SettingsUpdate`, `IgnoreSystemPayload`, and `AllianceLabelPayload`.
+- Defaulted Docker Compose port binding to `127.0.0.1` (configurable via `BIND_HOST`), dropped all Linux capabilities (`cap_drop: [ALL]`), and added `no-new-privileges:true`.
+
 ## 2026-12-29 — Storage, Memory & Performance Optimization Pass
 - Compacted `JumpGraph` (`app/jump_planner.py`) from Python tuple lists to stdlib **CSR `array` buffers** (`array('I')` / `array('d')`), slashing idle container RAM while keeping identical routing precision.
 - Switched EVE Ref contract archive parsing (`app/sources/everef.py`) to **single-pass bzip2 decompression** and auto-deleted temp archives/dumps after import (`data/sde/`, `public-contracts-latest.v2.tar.bz2`, structures & sov JSONs).

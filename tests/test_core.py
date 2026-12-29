@@ -749,3 +749,29 @@ def test_everef_single_pass_parse_and_temp_cleanup(tmp_path, monkeypatch):
     assert by_id[20].has_requested_items is True and by_id[20].has_abyssal is True
     assert not archive_path.exists()
     assert not archive_path.with_suffix(".bz2.tmp").exists()
+
+
+def test_security_hardening_spa_traversal_eve_icon_and_input_limits():
+    import pytest
+    from fastapi import HTTPException
+    from pydantic import ValidationError
+    from app import main
+
+    # Path traversal blocked in SPA fallback
+    for bad_path in ("../app/config.py", "../../etc/passwd", "../data/app.db"):
+        with pytest.raises(HTTPException) as exc:
+            main.spa_fallback(bad_path)
+        assert exc.value.status_code == 404
+
+    # Arbitrary icon downloads blocked (only isotope IDs allowed)
+    with pytest.raises(HTTPException) as exc:
+        main.api_eve_icon(999999)
+    assert exc.value.status_code == 404
+
+    # Input length bounds enforced
+    with pytest.raises(ValidationError):
+        main.IgnoreSystemPayload(system_id=1, note="a" * 301)
+    with pytest.raises(ValidationError):
+        main.AllianceLabelPayload(alliance_id=1, name="a" * 121)
+    with pytest.raises(ValidationError):
+        main.SettingsUpdate(search="a" * 201)
