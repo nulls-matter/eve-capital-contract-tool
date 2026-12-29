@@ -1,5 +1,7 @@
 # EVE Capital Contract Tool
 
+*Created by **Zeros Mu** (EVE Online)*
+
 A self-hosted Docker web app for finding EVE Online sub-super capital contracts (Dreadnoughts, Carriers, FAX, and Jump Freighters), calculating DOTLAN-matched cyno jump routes, and estimating contract value deltas against Jita prices.
 
 ## Features
